@@ -23,11 +23,8 @@ impl Cpu {
     #[inline(never)]
     pub fn atomic(&mut self, bits: u32) -> Result<(), Trap> {
         let (address, value) = (self.x[bits as usize >> 15 & 31], self.x[bits as usize >> 20 & 31]);
-        let old = if bits >> 12 & 7 == 2 {
-            extend(self.exchange::<4>(bits, address, value)?)
-        } else {
-            self.exchange::<8>(bits, address, value)?
-        };
+        let old =
+            if bits >> 12 & 7 == 2 { extend(self.exchange::<4>(bits, address, value)?) } else { self.exchange::<8>(bits, address, value)? };
         self.set(bits as usize >> 7 & 31, old);
         Ok(())
     }
@@ -108,12 +105,8 @@ impl Cpu {
             (0x04, 1) => Format::<E, M>::with_sign(a, !b),
             (0x04, 2) => Format::<E, M>::with_sign(a, a ^ b),
             (0x05, 0 | 1) => Format::<E, M>::pick(a, b, kind == 1, raised),
-            (0x08, _) if E == 8 && choice == 1 => {
-                Single::convert::<11, 52>(self.operand::<11, 52>(field(bits, 19, 15)), mode?, raised)
-            }
-            (0x08, _) if E == 11 && choice == 0 => {
-                Double::convert::<8, 23>(self.operand::<8, 23>(field(bits, 19, 15)), mode?, raised)
-            }
+            (0x08, _) if E == 8 && choice == 1 => Single::convert::<11, 52>(self.operand::<11, 52>(field(bits, 19, 15)), mode?, raised),
+            (0x08, _) if E == 11 && choice == 0 => Double::convert::<8, 23>(self.operand::<8, 23>(field(bits, 19, 15)), mode?, raised),
             (0x1a, _) if choice < 4 => {
                 let value = self.x[field(bits, 19, 15) as usize];
                 let whole = match choice {

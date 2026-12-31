@@ -1,8 +1,19 @@
 //! Bellek adresiyle erişilen aygıtlar. Adresler QEMU'nun `virt` makinesindekilerle aynıdır.
 
-const TEST: u64 = 0x10_0000;
-const CLINT: u64 = 0x200_0000;
-const PLIC: u64 = 0xc00_0000;
+use crate::disk::Disk;
+use crate::durum::FREQUENCY;
+use crate::seri::Serial;
+
+pub const TEST: u64 = 0x10_0000;
+pub const RTC: u64 = 0x10_1000;
+pub const CLINT: u64 = 0x200_0000;
+pub const PLIC: u64 = 0xc00_0000;
+pub const SERIAL: u64 = 0x1000_0000;
+pub const DISK: u64 = 0x1000_1000;
+
+pub const DISK_LINE: u32 = 1;
+pub const SERIAL_LINE: u32 = 10;
+pub const RTC_LINE: u32 = 11;
 
 /// Zamanlayıcı ve yazılım kesmesi.
 pub struct Clint {
@@ -84,6 +95,12 @@ impl Plic {
 pub struct Devices {
     pub clint: Clint,
     pub plic: Plic,
+    pub serial: Serial,
+    pub disk: Disk,
+    /// Makine açılırken takvim, 1970'ten beri nanosaniye.
+    pub date: u64,
+    /// Takvimin okunan alt yarısıyla birlikte saklanan üst yarısı.
+    date_high: u64,
     /// Makine kapandıysa çıkış kodu.
     pub off: Option<u32>,
     pub restart: bool,
@@ -92,7 +109,16 @@ pub struct Devices {
 impl Default for Devices {
     fn default() -> Self {
         let clint = Clint { software: false, compare: u64::MAX, time: 0, moved: None };
-        Self { clint, plic: Plic::default(), off: None, restart: false }
+        Self {
+            clint,
+            plic: Plic::default(),
+            serial: Serial::default(),
+            disk: Disk::default(),
+            date: 0,
+            date_high: 0,
+            off: None,
+            restart: false,
+        }
     }
 }
 
@@ -110,9 +136,36 @@ fn merge(whole: u64, address: u64, size: usize, value: u64) -> u64 {
 }
 
 impl Devices {
+    /// Aygıtların kesme hatlarını PLIC'e bildirir.
+    pub fn refresh(&mut self) {
+        self.plic.set_line(DISK_LINE, self.disk.raised());
+        self.plic.set_line(SERIAL_LINE, self.serial.raised());
+    }
+
     pub fn read(&mut self, address: u64, size: usize) -> Option<u64> {
+        let value = self.read_register(address, size);
+        self.refresh();
+        value
+    }
+
+    pub fn write(&mut self, address: u64, size: usize, value: u64) -> Option<()> {
+        let done = self.write_register(address, size, value);
+        self.refresh();
+        done
+    }
+
+    fn read_register(&mut self, address: u64, size: usize) -> Option<u64> {
         Some(match address {
             TEST..0x10_1000 => 0,
+            RTC..0x10_2000 => match address - RTC {
+                0 => {
+                    let now = self.date.wrapping_add(self.clint.time.wrapping_mul(1_000_000_000 / FREQUENCY));
+                    self.date_high = now >> 32;
+                    now & 0xffff_ffff
+                }
+                4 => self.date_high,
+                _ => 0,
+            },
             CLINT..0x201_0000 => match address - CLINT {
                 0..4 => self.clint.software.into(),
                 0x4000..0x4008 => part(self.clint.compare, address, size),
@@ -120,11 +173,13 @@ impl Devices {
                 _ => 0,
             },
             PLIC..0x1000_0000 => self.plic.read(address - PLIC).into(),
+            SERIAL..0x1000_0100 => self.serial.read(address - SERIAL).into(),
+            DISK..0x1000_2000 => self.disk.read(address - DISK, size),
             _ => return None,
         })
     }
 
-    pub fn write(&mut self, address: u64, size: usize, value: u64) -> Option<()> {
+    fn write_register(&mut self, address: u64, size: usize, value: u64) -> Option<()> {
         match address {
             TEST => match value & 0xffff {
                 0x5555 => self.off = Some(0),
@@ -138,7 +193,11 @@ impl Devices {
                 0xbff8..0xc000 => self.clint.moved = Some(merge(self.clint.time, address, size, value)),
                 _ => {}
             },
+            // Alarmı yok, yazılanların etkisi olmaz.
+            RTC..0x10_2000 => {}
             PLIC..0x1000_0000 => self.plic.write(address - PLIC, value as u32),
+            SERIAL..0x1000_0100 => self.serial.write(address - SERIAL, value as u8),
+            DISK..0x1000_2000 => self.disk.write(address - DISK, value as u32),
             _ => return None,
         }
         Some(())

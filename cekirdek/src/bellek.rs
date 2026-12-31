@@ -278,7 +278,14 @@ impl Memory {
     }
 
     /// Aygıtların ertelenmiş işlerini yapar.
-    pub fn settle(&mut self) {}
+    pub fn settle(&mut self) {
+        if self.devices.disk.kicked {
+            let mut disk = std::mem::take(&mut self.devices.disk);
+            disk.serve(self);
+            self.devices.disk = disk;
+        }
+        self.devices.refresh();
+    }
 
     #[inline(always)]
     pub fn load<const N: usize>(&mut self, address: u64) -> Result<u64, Trap> {

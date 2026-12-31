@@ -92,9 +92,7 @@ fn full(bits: u32) -> Option<Insn> {
             Insn::new(pick([Beq, Bne, Illegal, Illegal, Blt, Bge, Bltu, Bgeu])?, 0, rs1, rs2, signed(near, 13))
         }
         0x03 => Insn::new(pick([Lb, Lh, Lw, Ld, Lbu, Lhu, Lwu, Illegal])?, rd, rs1, 0, imm),
-        0x23 => {
-            Insn::new(pick([Sb, Sh, Sw, Sd, Illegal, Illegal, Illegal, Illegal])?, 0, rs1, rs2, bits as i32 >> 25 << 5 | rd as i32)
-        }
+        0x23 => Insn::new(pick([Sb, Sh, Sw, Sd, Illegal, Illegal, Illegal, Illegal])?, 0, rs1, rs2, bits as i32 >> 25 << 5 | rd as i32),
         0x13 => {
             let shift = field(bits, 25, 20) as i32;
             match (kind, extra >> 1) {

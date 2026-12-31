@@ -91,6 +91,11 @@ impl Cpu {
         }
     }
 
+    /// Saati dışarıdakine yetiştirir. Geri almaz, işletim sistemi zamanın geri gittiğini görmemeli.
+    pub fn sync(&mut self, time: u64) {
+        self.epoch += time.saturating_sub(self.time());
+    }
+
     /// `pc`'nin sayfasında kaldıkça çalışır.
     fn page(&mut self, stop: u64) -> Result<(), Trap> {
         let frame = self.memory.frame(self.pc, self.fetch_view())?;

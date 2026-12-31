@@ -1,0 +1,53 @@
+name: linux
+
+# OpenSBI, Linux ve disk görüntüsünü kaynaktan derler, `linux` etiketli yayına koyar.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["linux/**", ".github/workflows/linux.yml"]
+
+concurrency: linux
+
+jobs:
+  derle:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy gcc-riscv64-linux-gnu qemu-user-static flex bison bc libelf-dev libssl-dev
+      - run: bash linux/derle.sh is cikti
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Açılıyor mu
+        run: |
+          cargo build --release -p kirmik-komut
+          cp cikti/disk.img deneme.img
+          timeout 300 target/release/kirmik cikti/Image --bios cikti/fw_dynamic.bin --disk deneme.img --hizli \
+            --gir 'uname -a\ntcc -run merhaba.c\ntcc -O2 asal.c -o asal && ./asal 200000\npoweroff\n' < /dev/null | tee acilis.txt
+          grep -q '^Merhaba! Linux' acilis.txt
+          grep -q '17984 asal' acilis.txt
+      - name: Yayına koy
+        run: |
+          gzip -9n cikti/Image cikti/disk.img
+          sha256sum cikti/* > ozet.txt
+          cat > not.md <<'N'
+          Tarayıcı sayfasının ve komut satırının açtığı Linux. `linux/derle.sh` ile aşağıdaki arşivlerden derlendi.
+
+          Linux ve busybox GPL-2.0, tcc LGPL-2.1, musl MIT, OpenSBI BSD-2-Clause lisanslıdır. Kaynak arşivleri bu yayında durur.
+          N
+          gh release view linux > /dev/null 2>&1 || gh release create linux --title "Linux görüntüleri" --notes-file not.md --latest=false
+          gh release edit linux --notes-file not.md
+          gh release upload linux --clobber cikti/* ozet.txt is/arsiv/*
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: |
+            cikti
+            acilis.txt
+          retention-days: 3

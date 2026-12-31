@@ -12,6 +12,7 @@ name = "kirmik"
 path = "src/main.rs"
 
 [dependencies]
+crossterm = { version = "0.29", default-features = false, features = ["windows"] }
 kirmik = { path = "../cekirdek" }
 
 [lints]

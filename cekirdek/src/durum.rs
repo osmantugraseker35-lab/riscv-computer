@@ -60,7 +60,9 @@ pub const ILLEGAL: u64 = 2;
 pub const BREAKPOINT: u64 = 3;
 const CALL: u64 = 8;
 
-/// Bir zaman birimi kaç komut sürer. Zaman 10 MHz'dir, işlemci 640 MHz'de komut başına bir çevrim çalışıyor görünür.
+/// Saniyedeki zaman birimi.
+pub const FREQUENCY: u64 = 10_000_000;
+/// Bir zaman birimi kaç komut sürer: işlemci 640 MHz'de komut başına bir çevrim çalışıyor görünür.
 pub const PACE: u64 = 64;
 
 #[derive(Clone, Default)]
@@ -87,9 +89,32 @@ pub struct Control {
     stval: u64,
     satp: u64,
     pub stimecmp: u64,
-    /// `mcycle` ve `minstret`, yazılınca sayaçla farkları tutulur.
-    cycle: u64,
-    retired: u64,
+    /// `mcycle` ve `minstret`.
+    cycle: Counter,
+    retired: Counter,
+}
+
+/// Komut sayacından türeyen sayaç. Durunca değeri, çalışırken sayaçla farkı tutulur.
+#[derive(Clone, Copy, Default)]
+struct Counter {
+    value: u64,
+    stopped: bool,
+}
+
+impl Counter {
+    fn read(self, count: u64) -> u64 {
+        if self.stopped { self.value } else { self.value.wrapping_add(count) }
+    }
+
+    fn set(&mut self, value: u64, count: u64) {
+        self.value = if self.stopped { value } else { value.wrapping_sub(count) };
+    }
+
+    fn stop(&mut self, stopped: bool, count: u64) {
+        let value = self.read(count);
+        self.stopped = stopped;
+        self.set(value, count);
+    }
 }
 
 impl Control {
@@ -331,6 +356,7 @@ impl Cpu {
             0x305 => control.mtvec,
             0x306 => control.mcounteren,
             0x30a => control.menvcfg,
+            0x320 => u64::from(control.cycle.stopped) | u64::from(control.retired.stopped) << 2,
             0x323..=0x33f => 0,
             0x340 => control.mscratch,
             0x341 => control.mepc,
@@ -341,13 +367,13 @@ impl Cpu {
             0x3b0..=0x3bf => self.memory.guard.address(number as usize - 0x3b0),
             // Hata ayıklama tetikleyicisi yok.
             0x7a0..=0x7a3 => 0,
-            0xb00 => self.count.wrapping_add(control.cycle),
-            0xb02 => self.count.wrapping_add(control.retired),
+            0xb00 => control.cycle.read(self.count),
+            0xb02 => control.retired.read(self.count),
             0xb03..=0xb1f => 0,
             0xc00..=0xc1f if !self.counter_open(number) => return None,
-            0xc00 => self.count.wrapping_add(control.cycle),
+            0xc00 => control.cycle.read(self.count),
             0xc01 => self.time(),
-            0xc02 => self.count.wrapping_add(control.retired),
+            0xc02 => control.retired.read(self.count),
             0xc03..=0xc1f => 0,
             // Üretici, mimari, sürüm, çekirdek numarası, yapılandırma adresi.
             0xf11..=0xf15 => 0,
@@ -402,6 +428,10 @@ impl Cpu {
             0x305 => control.mtvec = vector,
             0x306 => control.mcounteren = value & 0xffff_ffff,
             0x30a => control.menvcfg = value & (STCE | FIOM),
+            0x320 => {
+                control.cycle.stop(value & 1 != 0, count + 1);
+                control.retired.stop(value & 4 != 0, count + 1);
+            }
             0x323..=0x33f => {}
             0x340 => control.mscratch = value,
             0x341 => control.mepc = value & !1,
@@ -421,8 +451,8 @@ impl Cpu {
             }
             0x7a0..=0x7a3 => {}
             // Yazan komutun kendisi sayılmaz.
-            0xb00 => control.cycle = value.wrapping_sub(count + 1),
-            0xb02 => control.retired = value.wrapping_sub(count + 1),
+            0xb00 => control.cycle.set(value, count + 1),
+            0xb02 => control.retired.set(value, count + 1),
             0xb03..=0xb1f => {}
             _ => return None,
         }

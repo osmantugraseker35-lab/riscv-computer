@@ -1,0 +1,8 @@
+
+Linux açıldı. Buradaki her komut tek tek yorumlanan bir RISC-V işlemcide çalışıyor.
+
+  tcc -run merhaba.c    C programını derleyip çalıştırır
+  tcc -run mandel.c     Kayan noktayla Mandelbrot kümesi
+  cat /proc/cpuinfo     İşlemci
+  poweroff              Kapatır
+
