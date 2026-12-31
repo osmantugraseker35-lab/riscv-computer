@@ -77,16 +77,14 @@ mkdir -p "$kok"/{dev,proc,sys,tmp,lib,usr/lib,usr/include,mnt}
 cp -r "$burasi/kok/." "$kok/"
 chmod +x "$kok/etc/init.d/rcS"
 cp "$musl"/lib/{libc.so,libc.a,crt1.o,crti.o,crtn.o,Scrt1.o} "$musl"/lib/lib{m,dl,rt,pthread,util}.a "$kok/usr/lib/"
-ln -sf /usr/lib/libc.so "$kok/lib/ld-musl-riscv64.so.1"
+ln -sf ../usr/lib/libc.so "$kok/lib/ld-musl-riscv64.so.1"
 cp -r "$musl/include/." "$kok/usr/include/"
 rm -rf "$kok"/usr/include/{drm,misc,mtd,rdma,scsi,sound,video,xen}
 
 echo "== tcc"
 cd "$is/tcc"
-# Derlenen tcc kendi kitaplığını da derler, bunu qemu-user çalıştırır.
-export QEMU_LD_PREFIX=$is/oykunme
-mkdir -p "$QEMU_LD_PREFIX/lib"
-cp "$musl/lib/libc.so" "$QEMU_LD_PREFIX/lib/ld-musl-riscv64.so.1"
+# Derlenen tcc kendi kitaplığını da derler. Onu qemu-user çalıştırır, dosyaları da önce kök dosya sisteminde arar.
+export QEMU_LD_PREFIX=$kok
 ./configure --prefix=/usr --cc="$cc" --cpu=riscv64 --config-musl --extra-cflags=-O2 > /dev/null
 "${yap[@]}" tcc libtcc1.a
 make -s DESTDIR="$kok" install > /dev/null
