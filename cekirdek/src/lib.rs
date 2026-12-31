@@ -13,3 +13,4 @@ mod koruma;
 pub mod makine;
 pub mod seri;
 mod seyrek;
+mod yazim;

@@ -32,10 +32,10 @@ pub struct Machine {
 }
 
 impl Machine {
-    pub fn new(setup: &Setup) -> Result<Self, String> {
+    pub fn new(mut setup: Setup) -> Result<Self, String> {
         let mut memory = Memory::new(setup.ram);
         let size = memory.ram.len() as u64;
-        memory.devices.disk = Disk::new(setup.disk.clone());
+        memory.devices.disk = Disk::new(std::mem::take(&mut setup.disk));
         memory.devices.date = setup.date;
 
         let entry = match Image::parse(&setup.firmware) {
@@ -51,7 +51,7 @@ impl Machine {
         }
 
         // Ağaç belleğin sonuna, çekirdeğin üstüne yazmayacağı yere konur.
-        let tree = describe(size, setup);
+        let tree = describe(size, &setup);
         let place = RAM + size - 0x20_0000;
         // `fw_dynamic` sıradaki aşamayı buradan öğrenir: işaret, sürüm, adres, kip (S), seçenekler, çekirdek numarası.
         let next: Vec<u8> = [0x4942_534f, 2, KERNEL, 1, 0, 0].iter().flat_map(|field: &u64| field.to_le_bytes()).collect();

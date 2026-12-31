@@ -203,6 +203,8 @@ impl Cpu {
 
     fn enter(&mut self, cause: u64, value: u64, supervisor: bool) {
         let from = self.mode as u64;
+        let table = if cause >> 63 == 1 { &mut self.tally.interrupts } else { &mut self.tally.traps };
+        table[cause as usize & 15] += 1;
         let control = &mut self.control;
         let status = control.status;
         let vector = if supervisor {

@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: |
-          sudo apt-get update -q
+          sudo timeout 120 apt-get update -q
           sudo apt-get install -qy gcc-riscv64-linux-gnu qemu-user-static flex bison bc libelf-dev libssl-dev
       - run: bash linux/derle.sh is cikti
       - uses: dtolnay/rust-toolchain@stable
@@ -33,7 +33,7 @@ jobs:
           grep -q '17984 asal' acilis.txt
       - name: Yayına koy
         run: |
-          gzip -9n cikti/Image cikti/disk.img
+          gzip -9n cikti/Image cikti/disk.img cikti/adlar.txt
           sha256sum cikti/* > ozet.txt
           cat > not.md <<'N'
           Tarayıcı sayfasının ve komut satırının açtığı Linux. `linux/derle.sh` ile aşağıdaki arşivlerden derlendi.

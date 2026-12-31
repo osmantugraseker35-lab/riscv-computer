@@ -90,12 +90,13 @@ fn run(options: &Options) -> Result<u32, String> {
         ram: options.ram << 20,
         firmware: open(&options.firmware)?,
         kernel: open(&options.kernel)?,
-        disk: options.disk.as_deref().map_or(Ok(Vec::new()), open)?,
+        disk: Vec::new(),
         arguments: options.arguments.clone(),
         seed: seed(),
         date: SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_nanos() as u64),
     };
-    let mut machine = Machine::new(&setup)?;
+    let disk = options.disk.as_deref().map_or(Ok(Vec::new()), open)?;
+    let mut machine = Machine::new(Setup { disk, ..setup.clone() })?;
     machine.send(options.typed.as_bytes());
 
     let (keys, typed) = mpsc::channel();
@@ -139,7 +140,7 @@ fn run(options: &Options) -> Result<u32, String> {
             State::Waiting => thread::sleep(Duration::from_millis(1)),
             State::Off if machine.cpu.memory.devices.restart => {
                 let disk = std::mem::take(&mut machine.cpu.memory.devices.disk.content);
-                machine = Machine::new(&Setup { disk, ..setup.clone() })?;
+                machine = Machine::new(Setup { disk, ..setup.clone() })?;
             }
             State::Off => break machine.cpu.memory.devices.off.unwrap_or(0),
         }

@@ -4,7 +4,7 @@
 
 use crate::bellek::{Code, Memory, PAGE, RAM, Trap};
 use crate::durum::{Control, ILLEGAL, Mode, PACE};
-use crate::komut::{Insn, Op, SHORT, decode};
+use crate::komut::{Insn, Op, SHORT, decode, is_short};
 
 pub struct Cpu {
     /// 32 yazmaç, ardından `x0`'a yazılanların gittiği yer. Dizinin 64 olması sınır denetimini kaldırır.
@@ -21,6 +21,17 @@ pub struct Cpu {
     /// Zaman, sayaç sıfırken bu değerdeymiş gibi işler.
     pub epoch: u64,
     pub waiting: bool,
+    pub tally: Tally,
+}
+
+/// Ne yaptığının dökümü, yalnızca göstermek için.
+#[derive(Clone, Default)]
+pub struct Tally {
+    /// U, S ve M kiplerinde çalışan komutlar.
+    pub modes: [u64; 4],
+    /// Nedenine göre hatalar ve kesmeler.
+    pub traps: [u64; 16],
+    pub interrupts: [u64; 16],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -47,6 +58,7 @@ impl Cpu {
             count: 0,
             epoch: 0,
             waiting: false,
+            tally: Tally::default(),
         }
     }
 
@@ -75,7 +87,10 @@ impl Cpu {
             let stop = if ring > self.count { end.min(ring) } else { end };
             self.memory.leave = false;
             while self.count < stop && !self.memory.leave {
-                if let Err(trap) = self.page(stop) {
+                let (before, mode) = (self.count, self.mode);
+                let done = self.page(stop);
+                self.tally.modes[mode as usize] += self.count - before;
+                if let Err(trap) = done {
                     self.trap(trap);
                 }
             }
@@ -94,6 +109,17 @@ impl Cpu {
     /// Saati dışarıdakine yetiştirir. Geri almaz, işletim sistemi zamanın geri gittiğini görmemeli.
     pub fn sync(&mut self, time: u64) {
         self.epoch += time.saturating_sub(self.time());
+    }
+
+    /// Adresteki komut, makinenin hâlini değiştirmeden. Çevrilemeyen adreste boş.
+    pub fn peek(&mut self, address: u64) -> Option<u32> {
+        let low = self.peek_half(address)?;
+        if is_short(low) { Some(low) } else { Some(low | self.peek_half(address.wrapping_add(2))? << 16) }
+    }
+
+    fn peek_half(&mut self, address: u64) -> Option<u32> {
+        let place = self.memory.resolve(address, self.mode == Mode::Machine)?;
+        self.memory.slice(place, 2).map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]).into())
     }
 
     /// `pc`'nin sayfasında kaldıkça çalışır.

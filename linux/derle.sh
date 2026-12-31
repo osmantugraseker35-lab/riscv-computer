@@ -49,6 +49,7 @@ eksik=$(grep '^CONFIG' "$burasi/cekirdek.config" | grep -vxFf .config || true)
 "${yap[@]}" headers_install INSTALL_HDR_PATH="$musl"
 cp arch/riscv/boot/Image "$cikti/"
 cp .config "$cikti/cekirdek.config"
+grep -i " t " System.map > "$cikti/adlar.txt"
 unset ARCH
 
 echo "== musl"

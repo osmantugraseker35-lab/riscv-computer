@@ -85,6 +85,8 @@ pub struct Memory {
     code: Vec<Option<Box<Code>>>,
     /// Çözülmüş komutu olan sayfalar. Buralara yazınca komutlar atılır.
     marked: Vec<bool>,
+    /// Sayfalara nasıl dokunulduğu: 1 komut, 2 okuma, 4 yazma. Ekrandaki harita bunu okuyup sıfırlar.
+    pub touched: Vec<u8>,
     lookaside: Box<[Lookaside; 4]>,
     /// Veri erişimlerinin gözü.
     pub view: View,
@@ -108,6 +110,7 @@ impl Memory {
             devices: Devices::default(),
             code: (0..frames).map(|_| None).collect(),
             marked: vec![false; frames],
+            touched: vec![0; frames],
             lookaside: vec![Lookaside::NEW; 4].into_boxed_slice().try_into().unwrap_or_else(|_| unreachable!()),
             view: View::Physical,
             root: None,
@@ -229,6 +232,35 @@ impl Memory {
         Err(fault)
     }
 
+    /// Adresin çevirisinde sırayla okunan sayfa tablosu girdileri: girdinin yeri ve değeri.
+    pub fn walk(&mut self, address: u64) -> Vec<(u64, u64)> {
+        let mut steps = Vec::new();
+        let Some(mut table) = self.root else { return steps };
+        for level in (0..3).rev() {
+            let place = table + (address >> (12 + 9 * level) & 511) * 8;
+            let Some(entry) = self.slice(place, 8) else { break };
+            let bits = u64::from_le_bytes(entry.try_into().unwrap_or_default());
+            steps.push((place, bits));
+            // Geçersizse ya da son sayfaysa bitti.
+            if bits & 1 == 0 || bits & 0xe != 0 {
+                break;
+            }
+            table = (bits >> 10 & ((1 << 44) - 1)) << 12;
+        }
+        steps
+    }
+
+    /// Fiziksel adres, izinlere bakmadan ve hiçbir şeyi değiştirmeden.
+    pub fn resolve(&mut self, address: u64, physical: bool) -> Option<u64> {
+        if physical || self.root.is_none() {
+            return Some(address);
+        }
+        let steps = self.walk(address);
+        let (_, entry) = steps.last().filter(|(_, entry)| entry & 1 == 1 && entry & 0xe != 0)?;
+        let inside = (1 << (12 + 9 * (3 - steps.len()))) - 1;
+        Some((entry >> 10 & ((1 << 44) - 1)) << 12 & !inside | address & inside)
+    }
+
     /// Adresi çevirir, ana bellekteyse sonraki erişimler için saklar. İkinci değer bellekteki yeridir.
     fn place(&mut self, address: u64, access: Access, view: View) -> Result<(u64, Option<usize>), Trap> {
         let physical = self.translate(address, access, view)?;
@@ -237,6 +269,7 @@ impl Memory {
         }
         let Some(at) = physical.checked_sub(RAM).filter(|at| *at < self.ram.len() as u64) else { return Ok((physical, None)) };
         let frame = (at / PAGE) as usize;
+        self.touched[frame] |= 1 << access as u8;
         if access == Access::Store {
             self.forget(frame);
         }
