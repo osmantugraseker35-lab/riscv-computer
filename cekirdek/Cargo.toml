@@ -1,0 +1,14 @@
+[package]
+name = "kirmik"
+description = "RISC-V bilgisayarı: RV64GC işlemci, bellek yönetimi ve aygıtlar"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+rustc_apfloat = "0.2"
+
+[lints]
+workspace = true

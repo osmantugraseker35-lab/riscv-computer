@@ -1,0 +1,18 @@
+[package]
+name = "kirmik-komut"
+description = "RISC-V bilgisayarının komut satırı"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "kirmik"
+path = "src/main.rs"
+
+[dependencies]
+kirmik = { path = "../cekirdek" }
+
+[lints]
+workspace = true
