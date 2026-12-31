@@ -185,6 +185,17 @@ impl Cpu {
         }
     }
 
+    /// İşletim sistemi olmadan çalışmak için: tuzakların geleceği yer, açık kayan nokta birimi.
+    pub fn preset(&mut self, vector: u64) {
+        self.control.mtvec = vector;
+        self.control.status |= FS;
+    }
+
+    /// Son tuzağın nedeni ve olduğu yer.
+    pub fn cause(&self) -> (u64, u64) {
+        (self.control.mcause, self.control.mepc)
+    }
+
     pub fn trap(&mut self, trap: Trap) {
         let down = self.mode < Mode::Machine && self.control.medeleg >> trap.cause & 1 == 1;
         self.enter(trap.cause, trap.value, down);

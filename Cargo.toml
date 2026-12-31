@@ -12,6 +12,10 @@ repository = "https://github.com/osmantugraseker35-lab/kirmik"
 [workspace.lints.rust]
 unsafe_code = "deny"
 
+# Bit işlemlerinde kaydırma ile maskeleme yan yana, parantez kalabalığı okumayı zorlaştırıyor.
+[workspace.lints.clippy]
+precedence = "allow"
+
 [profile.release]
 lto = true
 codegen-units = 1

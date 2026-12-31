@@ -23,7 +23,8 @@ const USAGE: &str = "Kullanım: kirmik <çekirdek> --bios <dosya> [seçenekler]
 
 Çıkmak için Ctrl-A, ardından x.
 
-  kirmik sina <elf>...   riscv-tests programlarını çalıştırır";
+  kirmik sina <elf>...   riscv-tests programlarını çalıştırır
+  kirmik kos <elf>       Tek başına bir programı çalıştırır, write ve exit çağrılarını karşılar";
 
 /// Bu kadar komutta bir klavyeye ve saate bakılır.
 const SLICE: u64 = 1_000_000;
@@ -157,6 +158,15 @@ fn main() -> ExitCode {
     let mut args = std::env::args().skip(1).peekable();
     match args.peek().map(String::as_str) {
         Some("sina") => return sinama::run(&args.skip(1).collect::<Vec<_>>()),
+        Some("kos") => {
+            return match sinama::alone(&args.nth(1).unwrap_or_default()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(problem) => {
+                    eprintln!("{problem}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         None | Some("--yardim" | "--help" | "-h") => {
             println!("{USAGE}");
             return ExitCode::SUCCESS;

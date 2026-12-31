@@ -304,7 +304,7 @@ impl Memory {
 
     #[inline(never)]
     fn load_slow<const N: usize>(&mut self, address: u64) -> Result<u64, Trap> {
-        if address % N as u64 != 0 {
+        if !address.is_multiple_of(N as u64) {
             let mut whole = 0;
             for at in 0..N {
                 let byte = self.load_slow::<1>(address.wrapping_add(at as u64)).map_err(|trap| Trap { value: address, ..trap })?;
@@ -337,7 +337,7 @@ impl Memory {
 
     #[inline(never)]
     fn store_slow<const N: usize>(&mut self, address: u64, value: u64) -> Result<(), Trap> {
-        if address % N as u64 != 0 {
+        if !address.is_multiple_of(N as u64) {
             // İkinci sayfaya yazılamayacaksa birinciye de yazılmamalı.
             let last = address.wrapping_add(N as u64 - 1);
             for end in [address, last] {
@@ -364,7 +364,7 @@ impl Memory {
 
     /// `lr`: okur ve adresi ayırır.
     pub fn reserve<const N: usize>(&mut self, address: u64) -> Result<u64, Trap> {
-        if address % N as u64 != 0 {
+        if !address.is_multiple_of(N as u64) {
             return Err(Access::Load.misaligned(address));
         }
         let (physical, place) = self.place(address, Access::Load, self.view)?;
@@ -375,7 +375,7 @@ impl Memory {
 
     /// `sc`: ayırma duruyorsa yazar.
     pub fn conditional<const N: usize>(&mut self, address: u64, value: u64) -> Result<bool, Trap> {
-        if address % N as u64 != 0 {
+        if !address.is_multiple_of(N as u64) {
             return Err(Access::Store.misaligned(address));
         }
         let held = self.reservation.take();
@@ -390,7 +390,7 @@ impl Memory {
 
     /// Okuyup `change`'in verdiğini yazar, eskisini döndürür.
     pub fn swap<const N: usize>(&mut self, address: u64, change: impl FnOnce(u64) -> u64) -> Result<u64, Trap> {
-        if address % N as u64 != 0 {
+        if !address.is_multiple_of(N as u64) {
             return Err(Access::Store.misaligned(address));
         }
         let (_, place) = self.place(address, Access::Store, self.view)?;

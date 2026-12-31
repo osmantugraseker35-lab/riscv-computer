@@ -1,10 +1,11 @@
 //! `riscv-tests` programlarını çalıştırır. Program sonucunu `tohost` adresine yazar: 1 geçti, gerisi kalan sınamanın numarası.
 
+use std::io::Write;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use kirmik::bellek::Memory;
+use kirmik::bellek::{Memory, RAM};
 use kirmik::elf::Image;
 use kirmik::islemci::Cpu;
 
@@ -51,4 +52,36 @@ pub fn run(files: &[String]) -> ExitCode {
     let failed = failed.into_inner();
     println!("{} sınamadan {} geçti", files.len(), files.len() - failed);
     if failed == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
+
+/// Tek başına çalışan bir programı M kipinde çalıştırır, `write` ve `exit` çağrılarını karşılar.
+pub fn alone(path: &str) -> Result<(), String> {
+    const WRITE: u64 = 64;
+    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+    let image = Image::parse(&bytes)?;
+    let mut memory = Memory::new(16 << 20);
+    image.load(&mut memory)?;
+    let mut cpu = Cpu::new(memory);
+    // Tuzaklar belleğin son sayfasındaki `j .` komutuna gelir. Kayan nokta açılır (mstatus.FS).
+    let landing = RAM + (16 << 20) - 4096;
+    cpu.memory.write(landing, &0x6f_u32.to_le_bytes());
+    cpu.preset(landing);
+    cpu.pc = image.entry;
+    while cpu.count < LIMIT {
+        cpu.run(1000);
+        if cpu.pc != landing {
+            continue;
+        }
+        let (cause, place) = cpu.cause();
+        if cause != 11 {
+            return Err(format!("{cause} numaralı tuzak, pc {place:#x}"));
+        }
+        if cpu.x[17] != WRITE {
+            return Ok(());
+        }
+        let text = cpu.memory.slice(cpu.x[11], cpu.x[12] as usize).ok_or("yazılacak yer bellekte değil")?;
+        std::io::stdout().write_all(text).map_err(|error| error.to_string())?;
+        cpu.pc = place + 4;
+    }
+    Err(format!("bitmedi, pc {:#x}", cpu.pc))
 }

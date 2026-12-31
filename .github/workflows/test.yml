@@ -1,0 +1,45 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  RISCV_TESTS: 7cd98fb
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
+  resmi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: astral-sh/setup-uv@v8
+      - run: git clone -q --recurse-submodules https://github.com/riscv-software-src/riscv-tests && git -C riscv-tests checkout -q $RISCV_TESTS
+      - run: uv run --with ziglang karsilastir/resmi.py riscv-tests
+
+  qemu:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        tohum: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update -q && sudo apt-get install -qy qemu-user && qemu-riscv64 --version | head -1
+      - run: cargo build --release -p kirmik-komut
+      - run: python3 karsilastir/rastgele.py 1500 ${{ matrix.tohum }}
