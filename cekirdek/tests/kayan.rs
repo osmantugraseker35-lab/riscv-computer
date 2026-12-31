@@ -86,6 +86,8 @@ fn bits<F: Float>(value: F, nan: u64) -> u64 {
     if value.is_nan() { nan } else { value.to_bits() as u64 }
 }
 
+type Work = fn(u64, u64, u64, Rounding, &mut u32) -> u64;
+
 fn compare<F: Float, const E: u32, const M: u32>() {
     let mut dice = Dice(seed());
     let nan = Format::<E, M>::NAN;
@@ -93,7 +95,7 @@ fn compare<F: Float, const E: u32, const M: u32>() {
         let [a, b, c] = [dice.number(E, M), dice.number(E, M), dice.number(E, M)];
         let [x, y, z] = [a, b, c].map(|bits| F::from_bits(bits.into()));
         for (mode, round) in MODES {
-            let ours: [(&str, fn(u64, u64, u64, Rounding, &mut u32) -> u64); 5] = [
+            let ours: [(&str, Work); 5] = [
                 ("+", |a, b, _, mode, flags| Format::<E, M>::add(a, b, mode, flags)),
                 ("-", |a, b, _, mode, flags| Format::<E, M>::sub(a, b, mode, flags)),
                 ("*", |a, b, _, mode, flags| Format::<E, M>::mul(a, b, mode, flags)),
