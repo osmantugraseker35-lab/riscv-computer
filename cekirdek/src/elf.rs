@@ -55,10 +55,10 @@ impl<'a> Image<'a> {
         };
         let table = sections.iter().find(|header| number::<4>(header, 4) == Some(2))?;
         let names = content(sections.get(number::<4>(table, 40)? as usize)?)?;
-        let entry = content(table)?.chunks_exact(24).find(|entry| {
-            let from = number::<4>(entry, 0).and_then(|at| names.get(at as usize..));
+        let entry = content(table)?.as_chunks::<24>().0.iter().find(|entry| {
+            let from = number::<4>(&entry[..], 0).and_then(|at| names.get(at as usize..));
             from.is_some_and(|text| text.strip_prefix(name.as_bytes()).is_some_and(|rest| rest.first() == Some(&0)))
         })?;
-        number::<8>(entry, 8)
+        number::<8>(&entry[..], 8)
     }
 }

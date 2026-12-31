@@ -342,7 +342,7 @@ impl Cpu {
     fn read_control(&self, number: u32) -> Option<u64> {
         let control = &self.control;
         Some(match number {
-            0x001 | 0x002 | 0x003 if !control.float_on() => return None,
+            0x001..=0x003 if !control.float_on() => return None,
             0x001 => u64::from(self.flags),
             0x002 => u64::from(self.rounding),
             0x003 => u64::from(self.rounding << 5 | self.flags),
